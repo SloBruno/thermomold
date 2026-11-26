@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { TelemetryStatus } from '../../../shared/types'
 import socket from '../lib/socket'
 import { tankLevelPercent } from '../lib/tank-level'
 import TemperatureAlarm from '../components/TemperatureAlarm'
+import SessionCharts from '../components/SessionCharts'
+import { SessionHistory } from '../lib/session-history'
 import esquemaThermomold from '../assets/esquema-thermomold.jpeg'
 import './supervisory.css'
 
@@ -14,6 +16,9 @@ const reading = (n: unknown, unit: string) => finite(n) ? `${n.toFixed(2)} ${uni
 const state = (n: unknown) => typeof n !== 'boolean' ? 'Indisponível' : n ? 'Ligada' : 'Desligada'
 
 export default function SupervisoryPage() {
+  const history = useRef<SessionHistory | null>(null)
+  if (!history.current) history.current = new SessionHistory(Date.now())
+  const [points, setPoints] = useState(history.current.points.slice())
   const [telemetry, setTelemetry] = useState<TelemetryStatus | null>(null)
   const [pumps, setPumps] = useState<Pumps | null>(null)
   const [control, setControl] = useState<Control | null>(null)
@@ -22,17 +27,21 @@ export default function SupervisoryPage() {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
     let live = true
+    const updateTelemetry = (t: TelemetryStatus) => {
+      if (!live) return
+      if (history.current?.add(t)) setPoints(history.current.points.slice())
+      setTelemetry(t)
+    }
     async function load() {
       try {
         const responses = await Promise.all(['/api/telemetry','/api/pumps','/api/filling'].map(path => fetch(base + path)))
         if (responses.some(r => !r.ok)) throw new Error()
         const [t,p,c] = await Promise.all(responses.map(r => r.json()))
-        if (live) { setTelemetry(t); setPumps(p); setControl(c); setError('') }
+        if (live) { updateTelemetry(t); setPumps(p); setControl(c); setError('') }
       } catch { if (live) { setTelemetry(null); setPumps(null); setControl(null); setError('Falha ao consultar o servidor.') } }
     }
     void load()
     const timer = window.setInterval(() => { setNow(Date.now()); void load() }, 1000)
-    const updateTelemetry = (t: TelemetryStatus) => setTelemetry(t)
     const updatePumps = (p: Pumps) => setPumps(p)
     socket.on('telemetry:data', updateTelemetry); socket.on('pumps:data', updatePumps)
     return () => { live = false; window.clearInterval(timer); socket.off('telemetry:data', updateTelemetry); socket.off('pumps:data', updatePumps) }
@@ -75,5 +84,6 @@ export default function SupervisoryPage() {
       {(['pump1','pump2'] as const).map((id,i)=><div className="pump-row" key={id}><h4>Bomba {i+1}</h4><div className="pump-states"><span>Comando <b>{state(pumps?.[id])}</b></span><span>Relatado pelo ESP32 <b>{state(actual?.[id])}</b></span></div><div className="pump-buttons"><button disabled={pending || !manual || !pumps || pumps[id]} onClick={()=>void send('/api/pumps',{[id]:true})}>Ligar B{i+1}</button><button disabled={pending} onClick={()=>void send('/api/pumps',{[id]:false})}>Desligar B{i+1}</button></div></div>)}
       <p className="control-note">Estado informado pelo ESP32; sem confirmação física.</p>
     </aside></div>
+    <SessionCharts points={points} />
   </div>
 }
