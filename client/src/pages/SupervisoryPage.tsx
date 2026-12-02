@@ -3,6 +3,7 @@ import type { TelemetryStatus } from '../../../shared/types'
 import socket from '../lib/socket'
 import { tankLevelPercent } from '../lib/tank-level'
 import TemperatureAlarm from '../components/TemperatureAlarm'
+import LowFlowAlarm from '../components/LowFlowAlarm'
 import SessionCharts from '../components/SessionCharts'
 import { SessionHistory } from '../lib/session-history'
 import esquemaThermomold from '../assets/esquema-thermomold.jpeg'
@@ -73,6 +74,7 @@ export default function SupervisoryPage() {
     {error && <p className="super-error" role="alert">{error}</p>}
     {online && sample?.control?.tripGeneration === undefined && <p className="super-error" role="status">Firmware incompatível ou aguardando atualização OTA: ligar bombas ficará bloqueado até firmware compatível confirmar ambas desligadas. Após a atualização, habilite intencionalmente.</p>}
     <div className="super-alarm"><TemperatureAlarm telemetry={online ? telemetry : null} /></div>
+    <LowFlowAlarm telemetry={telemetry} now={now} />
     <div className="super-layout"><section className="circuit" aria-label="Processo e leituras">
       <figure className="process-schematic"><img src={esquemaThermomold} alt="Esquema original do circuito ThermoMold" /></figure>
       <div className="measurements">
